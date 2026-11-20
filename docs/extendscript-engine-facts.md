@@ -1194,6 +1194,36 @@ prvků, před napojení a načtení.
 2026-10-17, AI 30.8.2). Zašednutí tedy jako brána stačí, druhá kontrola
 v `onClick` není potřeba.
 
+### ScriptUI: simulované události (naměřeno 2026-11-20, AI 31.0.0)
+
+`ScriptUI.events.createEvent()` vrátí pro `"KeyboardEvent"`, `"MouseEvent"`
+i `"UIEvent"` objekt události a `initKeyboardEvent` / `initMouseEvent` na něm
+existují, i když je `for…in` nevypíše a reference na indesignjs.de třídy
+`KeyboardEvent` a `MouseEvent` vůbec neuvádí. ScriptUI 6.1.8, framework
+Drover, core 6.2.2. Sonda v paletě i v modálním dialogu, který se z `onShow`
+sám zavřel:
+
+| simulace přes `dispatchEvent` | výsledek |
+|---|---|
+| `keydown` „Up“ do `edittext` | posluchač `addEventListener("keydown")` proběhne s `keyName` `Up`; po `preventDefault()` vrátí `dispatchEvent` `false` |
+| modifikátor v `initKeyboardEvent` (`"Shift"`, `"shift"`, `"Shift Meta"`, `"shiftKey"`) | `shiftKey` zůstane `false` |
+| `keydown` „A“ do `edittext` | do pole se nic nenapíše |
+| `keydown` „Enter“ a „Escape“ do pole i do okna dialogu | tlačítko `{ name: "ok" }` ani `{ name: "cancel" }` se nespustí, ani s povoleným OK |
+| `MouseEvent` „click“ přes `initMouseEvent` na tlačítko | `onClick` neproběhne (podpis `initMouseEvent` jsem neověřil); `notify("onClick")` ano |
+
+Důsledek: harness otestuje logiku posluchače kláves, tedy co udělá
+s `keyName`, ne nativní chování — psaní, Enter, Esc a Shift. Shift čte
+posluchač stejně spíš z `ScriptUI.environment.keyboardState`, a ten hlásí
+fyzickou klávesnici.
+
+Drobnosti z téže sondy:
+
+- `w.defaultElement` a `w.cancelElement` jsou ve výchozím stavu `undefined`,
+  i když tlačítka nesou `{ name: "ok" }` a `{ name: "cancel" }`. Enter a Esc
+  se napojují přes jméno (viz Enter na zašedlém tlačítku výš), ne přes tyto
+  vlastnosti.
+- `w.close(7)` volané v `onShow` modálního dialogu: `show()` vrátilo 2, ne 7.
+
 ### ScriptUI: víceřádkový `statictext` se zalamuje na 200 px (naměřeno 2026-10-03, AI 30.8.2)
 
 `{ multiline: true }` bez šířky: text, který jednořádkově měří 760 px, dostane
